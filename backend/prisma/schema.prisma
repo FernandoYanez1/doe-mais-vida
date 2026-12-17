@@ -1,0 +1,171 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN_MASTER
+  INSTITUICAO
+  DOADOR
+}
+
+enum StatusInstituicao {
+  PENDENTE
+  APROVADA
+  REPROVADA
+}
+
+enum StatusCampanha {
+  ATIVA
+  META_ATINGIDA
+  EM_PRESTACAO
+  CONCLUIDA
+}
+
+enum ModalidadeDoacao {
+  PIX
+  COLETA
+  ENTREGA_PRESENCIAL
+}
+
+enum StatusDoacao {
+  PENDENTE_VALIDACAO
+  APROVADA
+  REJEITADA
+  AGENDADA
+  CONCLUIDA
+}
+
+model User {
+  id            String   @id @default(uuid())
+  nomeCompleto  String
+  whatsapp      String
+  email         String   @unique
+  senhaHash     String
+  role          Role     @default(DOADOR)
+  endereco      String?
+  bairro        String?
+  cidade        String?
+  cpf           String?  // Coletado apenas sob demanda (recibo/exigência legal)
+  createdAt     DateTime @default(now())
+
+  instituicao   Instituicao?
+  doacoes       Doacao[]
+  candidaturas  VoluntarioCandidatura[]
+}
+
+model Instituicao {
+  id                  String            @id @default(uuid())
+  userId              String            @unique
+  user                User              @relation(fields: [userId], references: [id])
+  razaoSocial         String
+  nomeFantasia        String
+  cnpj                String            @unique
+  enderecoCompleto    String
+  latitude            Float?
+  longitude           Float?
+  responsavelNome     String
+  responsavelWhatsapp String
+  docEstatutoUrl      String?
+  docAtaUrl           String?
+  docEnderecoUrl      String?
+  status              StatusInstituicao @default(PENDENTE)
+  createdAt           DateTime          @default(now())
+
+  campanhas           Campanha[]
+  familiasAtendidas   FamiliaVulneravel[]
+}
+
+model FamiliaVulneravel {
+  id            String      @id @default(uuid())
+  instituicaoId String
+  instituicao   Instituicao @relation(fields: [instituicaoId], references: [id])
+  responsavel   String
+  nisOuCpf      String?
+  dependentes   Int         @default(1)
+  observacoes   String?
+  createdAt     DateTime    @default(now())
+}
+
+model Campanha {
+  id              String         @id @default(uuid())
+  instituicaoId   String
+  instituicao     Instituicao    @relation(fields: [instituicaoId], references: [id])
+  titulo          String
+  descricao       String
+  capaUrl         String
+  categoria       String         // Agasalho, Leite, Cestas Básicas, Roupas, Materiais de Higiene, Serviços Voluntários
+  publicoCausa    String         // Asilos de Idosos, Creches, Orfanatos, Famílias Vulneráveis, Clínicas de Reabilitação
+  unidadeMeta     String         // Ex: "cestas", "litros", "R$", "peças"
+  metaTotal       Float
+  arrecadadoAtual Float          @default(0)
+  
+  // Flags booleanas de recebimento configuráveis pelo Admin Master
+  aceitaEntrega   Boolean        @default(true)
+  aceitaColeta    Boolean        @default(true)
+  aceitaPix       Boolean        @default(true)
+  
+  // Dados Pix (MVP sem gateway)
+  chavePix        String?
+  qrCodePixUrl    String?
+  horarioEntrega  String?
+
+  // Demanda de Voluntariado Profissional
+  vagasVoluntario String?        // Ex: "Dentista, Psicólogo, Advogado"
+  status          StatusCampanha @default(ATIVA)
+  createdAt       DateTime       @default(now())
+
+  doacoes         Doacao[]
+  candidaturas    VoluntarioCandidatura[]
+  prestacaoContas PrestacaoContas?
+}
+
+model Doacao {
+  id                 String           @id @default(uuid())
+  campanhaId         String
+  campanha           Campanha         @relation(fields: [campanhaId], references: [id])
+  doadorId           String
+  doador             User             @relation(fields: [doadorId], references: [id])
+  modalidade         ModalidadeDoacao
+  quantidadeOuValor  Float
+  descricaoItens     String?
+  
+  // Campos específicos Pix
+  comprovantePixUrl  String?
+  
+  // Campos específicos Coleta
+  enderecoColeta     String?
+  preferenciaTurno   String?          // Ex: "Segunda-feira - Manhã"
+  
+  status             StatusDoacao     @default(PENDENTE_VALIDACAO)
+  createdAt          DateTime         @default(now())
+}
+
+model VoluntarioCandidatura {
+  id                   String            @id @default(uuid())
+  campanhaId           String
+  campanha             Campanha          @relation(fields: [campanhaId], references: [id])
+  userId               String
+  user                 User              @relation(fields: [userId], references: [id])
+  nome                 String
+  especialidade        String
+  registroProfissional String            // CRM, OAB, CRO, CRP, etc.
+  whatsapp             String
+  disponibilidade      String
+  status               StatusInstituicao @default(PENDENTE)
+  createdAt            DateTime          @default(now())
+}
+
+model PrestacaoContas {
+  id               String   @id @default(uuid())
+  campanhaId       String   @unique
+  campanha         Campanha @relation(fields: [campanhaId], references: [id])
+  resumoExecutivo  String
+  notasFiscaisUrls String[]
+  extratosUrls     String[]
+  fotosEntregaUrls String[]
+  publicadoEm      DateTime @default(now())
+}
